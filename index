@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Ebu's Piano Fun</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+body{margin:0;font-family:"Comic Sans MS","Trebuchet MS",sans-serif;background:linear-gradient(#a18cd1,#fbc2eb);min-height:100vh;color:#3b2a5a;text-align:center}
+h1{margin:14px 0 4px;font-size:2rem}
+#stars{position:fixed;top:8px;right:12px;background:#fff;border-radius:20px;padding:6px 14px;font-size:1.3rem;box-shadow:0 2px 6px #0003}
+.screen{display:none;padding:10px}
+.screen.on{display:block}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;max-width:700px;margin:20px auto}
+.big{font:inherit;font-size:1.4rem;padding:22px 10px;border:none;border-radius:22px;background:#fff;color:#3b2a5a;box-shadow:0 5px 0 #0003;cursor:pointer}
+.big:active{transform:translateY(4px);box-shadow:0 1px 0 #0003}
+.back{position:fixed;top:8px;left:12px;font:inherit;font-size:1.1rem;border:none;border-radius:20px;padding:8px 14px;background:#fff;cursor:pointer}
+#msg{font-size:1.6rem;min-height:70px;margin:50px auto 10px;max-width:700px;background:#fff9;border-radius:20px;padding:12px}
+#hand{font-size:1.1rem;margin:6px}
+#piano{position:relative;display:flex;justify-content:center;margin:20px auto;height:260px;max-width:760px;width:100%}
+.w{flex:1;max-width:95px;background:#fff;border:2px solid #333;border-radius:0 0 12px 12px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;font-size:1.2rem;font-weight:bold;position:relative;cursor:pointer}
+.w span{width:100%;text-align:center;border-radius:50%;}
+.b{position:absolute;top:0;width:7%;height:62%;background:#222;border-radius:0 0 8px 8px;z-index:2;cursor:pointer}
+.hide .w span{visibility:hidden}
+.col .w[data-n="C"]{background:#ffd6d6}.col .w[data-n="D"]{background:#ffe6c7}.col .w[data-n="E"]{background:#fff6b8}
+.col .w[data-n="F"]{background:#d4f7c5}.col .w[data-n="G"]{background:#c5ecff}.col .w[data-n="A"]{background:#d9d3ff}.col .w[data-n="B"]{background:#f5d0ff}
+.col .w[data-n="C2"]{background:#ffd6d6}
+.press{filter:brightness(.8);transform:translateY(3px)}
+.glow{animation:g .7s infinite alternate;box-shadow:0 0 25px 8px gold;border-color:gold}
+@keyframes g{from{transform:scale(1)}to{transform:scale(1.04)}}
+.b.glow{box-shadow:0 0 25px 8px gold}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.small{font:inherit;padding:10px 16px;border:none;border-radius:16px;background:#fff;cursor:pointer;font-size:1.1rem}
+.tip{max-width:700px;margin:10px auto;background:#fff;border-radius:16px;padding:10px;font-size:1.1rem}
+</style>
+</head>
+<body>
+<div id="stars">⭐ 0</div>
+
+<div id="home" class="screen on">
+  <h1>🎹 Ebu's Piano Fun 🎹</h1>
+  <div class="menu">
+    <button class="big" onclick="startLesson1()">1. Meet the Keys 👋</button>
+    <button class="big" onclick="startLesson2()">2. Find the Note 🔍</button>
+    <button class="big" onclick="startLesson3()">3. Play Songs 🎵</button>
+    <button class="big" onclick="startFree()">4. Play Free 🎉</button>
+  </div>
+  <div class="tip">Start with number 1. Turn the sound on! 🔊</div>
+</div>
+
+<div id="play" class="screen">
+  <button class="back" onclick="goHome()">⬅ Home</button>
+  <div id="msg"></div>
+  <div id="hand">🖐 Use one finger. Tap the key.</div>
+  <div id="piano"></div>
+  <div class="row" id="ctrl"></div>
+</div>
+
+<script>
+const NOTES=[["C",261.63],["C#",277.18],["D",293.66],["D#",311.13],["E",329.63],["F",349.23],["F#",369.99],["G",392.0],["G#",415.3],["A",440],["A#",466.16],["B",493.88],["C2",523.25]];
+const WHITE=["C","D","E","F","G","A","B","C2"];
+const BLACK={"C#":1,"D#":2,"F#":4,"G#":5,"A#":6};
+const FREQ=Object.fromEntries(NOTES);
+const SONGS={
+ "Twinkle Twinkle ⭐":"C C G G A A G F F E E D D C G G F F E E D G G F F E E D C C G G A A G F F E E D D C",
+ "Mary Had a Little Lamb 🐑":"E D C D E E E D D D E G G E D C D E E E E D D E D C",
+ "Ode to Joy 😊":"E E F G G F E D C C D E E D D E E F G G F E D C C D E D C C",
+ "Jingle Bells 🔔":"E E E E E E E G C D E F F F F F E E E E D D E D G"
+};
+let ctx,stars=+localStorage.getItem("pianoStars")||0,mode=null,target=null,queue=[],wrong=0,sidx=0,song=[];
+const $=id=>document.getElementById(id);
+function addStars(n){stars+=n;localStorage.setItem("pianoStars",stars);$("stars").textContent="⭐ "+stars}
+addStars(0);
+
+function audio(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==="suspended")ctx.resume();return ctx}
+function tone(n,dur=0.9){const c=audio(),t=c.currentTime,f=FREQ[n];
+ const g=c.createGain();g.connect(c.destination);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+ [[1,1],[2,.3],[3,.1]].forEach(([m,a])=>{const o=c.createOscillator(),h=c.createGain();o.type="triangle";o.frequency.value=f*m;h.gain.value=a;o.connect(h);h.connect(g);o.start(t);o.stop(t+dur)})}
+function buzz(){const c=audio(),t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(220,t);o.frequency.linearRampToValueAtTime(160,t+.25);g.gain.setValueAtTime(.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.3)}
+function cheer(){["C","E","G","C2"].forEach((n,i)=>setTimeout(()=>tone(n,.5),i*120))}
+function say(t){$("msg").innerHTML=t;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t.replace(/<[^>]+>/g,"").replace(/[^\w\s.,!?'-]/g,""));u.rate=.85;u.pitch=1.2;speechSynthesis.speak(u)}catch(e){}}
+const nm=n=>n==="C2"?"C":n;
+
+function build(opts={}){
+ const p=$("piano");p.innerHTML="";p.className=opts.hide?"hide":"";if(opts.col!==false)p.classList.add("col");
+ WHITE.forEach((n,i)=>{const d=document.createElement("div");d.className="w";d.dataset.n=n;d.innerHTML="<span>"+nm(n)+"</span>";
+  d.onpointerdown=e=>{e.preventDefault();hit(n,d)};p.appendChild(d)});
+ const W=100/WHITE.length;
+ Object.entries(BLACK).forEach(([n,pos])=>{const d=document.createElement("div");d.className="b";d.dataset.n=n;
+  d.style.left=(pos*W-3.5+(0))+"%";
+  d.onpointerdown=e=>{e.preventDefault();e.stopPropagation();hit(n,d)};p.appendChild(d)});
+ // black keys positioned relative to piano width (flex children may be capped); fix after layout
+ requestAnimationFrame(layoutBlack);
+}
+function layoutBlack(){const p=$("piano"),ws=[...p.querySelectorAll(".w")];if(!ws.length)return;
+ const pr=p.getBoundingClientRect();
+ p.querySelectorAll(".b").forEach(b=>{const i=BLACK[b.dataset.n],a=ws[i-1].getBoundingClientRect();
+  b.style.width=a.width*.6+"px";b.style.left=(a.right-pr.left-a.width*.3)+"px"})}
+addEventListener("resize",layoutBlack);
+function el(n){return document.querySelector('#piano [data-n="'+n+'"]')}
+function glow(n){document.querySelectorAll(".glow").forEach(e=>e.classList.remove("glow"));if(n)el(n).classList.add("glow")}
+function show(id){document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on"));$(id).classList.add("on")}
+function goHome(){try{speechSynthesis.cancel()}catch(e){}mode=null;show("home")}
+function ctrl(html){$("ctrl").innerHTML=html}
+
+function hit(n,d){tone(n);d.classList.add("press");setTimeout(()=>d.classList.remove("press"),150);
+ if(mode==="l1")l1hit(n);else if(mode==="l2")l2hit(n);else if(mode==="song")songHit(n);
+ else if(mode==="free")$("msg").innerHTML="🎵 "+nm(n).replace("#"," sharp")}
+
+/* Lesson 1 */
+const L1=WHITE.slice(0,8);let i1=0;
+const L1TXT={C:"This is C. It is the white key on the left of the two black keys!",D:"This is D. It sits between the two black keys.",E:"This is E. It is on the right of the two black keys.",F:"This is F. It is on the left of the three black keys.",G:"This is G. It is in the first gap of the three black keys.",A:"This is A. It is in the middle gap of the three black keys.",B:"This is B. It is on the right of the three black keys.",C2:"This is C again! The keys start over. Great job!"};
+function startLesson1(){mode="l1";i1=0;show("play");build();ctrl("");l1next("Hello! Let's meet the piano keys. ")}
+function l1next(pre=""){const n=L1[i1];say(pre+L1TXT[n]+" Press it!");glow(n)}
+function l1hit(n){if(n===L1[i1]){i1++;glow(null);if(i1>=L1.length){addStars(3);cheer();say("Wow! You met all the keys! 🎉 +3 ⭐");ctrl('<button class="small" onclick="startLesson2()">Next: Find the Note →</button>');return}
+  setTimeout(()=>l1next("Yes! "),500)}else{buzz();say("Try the glowing key!")}}
+
+/* Lesson 2 */
+function startLesson2(){mode="l2";queue=[];for(let i=0;i<8;i++)queue.push(WHITE[Math.floor(Math.random()*7)]);show("play");build();ctrl('<button class="small" onclick="l2ask()">🔊 Say it again</button>');wrong=0;l2ask("Let's play a game! ")}
+function l2ask(pre=""){target=queue[0];say(pre+"Find the note "+nm(target)+"!");glow(null)}
+function l2hit(n){if(!target)return;
+ if(n===target){addStars(1);wrong=0;queue.shift();glow(null);if(!queue.length){target=null;cheer();say("You did it! 🏆 Great ears!");ctrl('<button class="small" onclick="startLesson2()">Play again 🔁</button><button class="small" onclick="startLesson3()">Next: Songs →</button>');return}
+  say("Yes! That is "+nm(n)+"! ⭐");setTimeout(()=>l2ask(),1200)}
+ else{buzz();wrong++;say("Oops! That was "+nm(n).replace("#"," sharp")+". Find "+nm(target)+"!");if(wrong>=2)glow(target)}}
+
+/* Lesson 3 */
+function startLesson3(){mode="menu3";show("play");$("piano").innerHTML="";say("Pick a song!");$("hand").textContent="";
+ ctrl(Object.keys(SONGS).map(k=>'<button class="small" onclick="pickSong(\''+k+'\')">'+k+'</button>').join(""))}
+function pickSong(k){mode="song";song=SONGS[k].split(" ");sidx=0;$("hand").textContent="🖐 Press the glowing key.";build({col:true});
+ ctrl('<button class="small" onclick="listen()">👂 Listen first</button><button class="small" onclick="startLesson3()">Other songs</button>');
+ say("Press the glowing keys to play "+k.replace(/[^\w\s']/g,"")+"!");glow(song[0])}
+function listen(){const s=song.slice();glow(null);let m=mode;mode="listen";
+ s.forEach((n,i)=>setTimeout(()=>{tone(n,.5);el(n).classList.add("glow");setTimeout(()=>el(n).classList.remove("glow"),350);if(i===s.length-1)setTimeout(()=>{mode=m;glow(song[sidx])},500)},i*480))}
+function songHit(n){if(n===song[sidx]){sidx++;if(sidx>=song.length){glow(null);addStars(5);cheer();say("You played the whole song! 🎉 +5 ⭐");return}glow(song[sidx])}else{buzz();$("msg").innerHTML="Try the glowing key! 💛"}}
+
+/* Free */
+function startFree(){mode="free";show("play");build();ctrl('<button class="small" onclick="toggleNames()">🔤 Hide/Show names</button>');$("hand").textContent="🖐 Play any keys you like!";say("Play anything you like!")}
+function toggleNames(){$("piano").classList.toggle("hide")}
+</script>
+</body>
+</html>
